@@ -1,0 +1,18 @@
+# Isolated virtual environment
+.venv/
+venv/
+
+# Build and packaging artifacts
+build/
+dist/
+*.spec
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Generated test outputs and reports
+tests/samples/
+*.json.out
+*.csv.out

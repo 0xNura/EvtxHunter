@@ -1,0 +1,393 @@
+{
+  "version": "1.0",
+  "rules": [
+    {
+      "id": "EVTX-001",
+      "title": "Encoded or Obfuscated PowerShell Execution",
+      "severity": "High",
+      "mitre_attack": "Execution",
+      "description": "Detects PowerShell invocation with encoded commands, hidden windows, or dynamic script download patterns.",
+      "event_ids": [1, 4688, 4104],
+      "conditions": {
+        "CommandLine": {
+          "contains_any": [
+            "-enc ",
+            "-encodedcommand",
+            "-windowstyle hidden",
+            "-w hidden",
+            "downloadstring(",
+            "frombase64string",
+            "iex(",
+            "invoke-expression"
+          ],
+          "not_contains": [
+            "chocolatey",
+            "winget"
+          ]
+        }
+      }
+    },
+    {
+      "id": "EVTX-002",
+      "title": "Suspicious Office or Browser Child Process",
+      "severity": "Critical",
+      "mitre_attack": "Execution",
+      "description": "Detects Office applications or HTML hosts spawning command shells or script interpreters.",
+      "event_ids": [1, 4688],
+      "conditions": {
+        "ParentImage": {
+          "endswith": [
+            "\\winword.exe",
+            "\\excel.exe",
+            "\\powerpnt.exe",
+            "\\outlook.exe",
+            "\\mshta.exe"
+          ]
+        },
+        "Image": {
+          "endswith": [
+            "\\cmd.exe",
+            "\\powershell.exe",
+            "\\pwsh.exe",
+            "\\wscript.exe",
+            "\\cscript.exe",
+            "\\rundll32.exe",
+            "\\certutil.exe"
+          ]
+        }
+      }
+    },
+    {
+      "id": "EVTX-003",
+      "title": "Living-off-the-Land Binary (LOLBin) Abuse",
+      "severity": "High",
+      "mitre_attack": "Defense Evasion",
+      "description": "Detects native Windows utilities executing remote transfers or scriptlet payloads.",
+      "event_ids": [1, 4688],
+      "conditions": [
+        {
+          "Image": { "endswith": ["\\certutil.exe"] },
+          "CommandLine": { "contains_any": ["-urlcache", "-decode", "-verifyctl"] }
+        },
+        {
+          "Image": { "endswith": ["\\mshta.exe"] },
+          "CommandLine": { "contains_any": ["http://", "https://", "javascript:", "vbscript:"] }
+        },
+        {
+          "Image": { "endswith": ["\\rundll32.exe"] },
+          "CommandLine": { "contains_any": ["javascript:", "mshtml,runhtmlapplication"] }
+        },
+        {
+          "Image": { "endswith": ["\\regsvr32.exe"] },
+          "CommandLine": { "contains_all": ["/s", "/u"], "contains_any": ["/i:http", "scrobj.dll"] }
+        },
+        {
+          "Image": { "endswith": ["\\bitsadmin.exe"] },
+          "CommandLine": { "contains_any": ["/transfer", "/addfile"] }
+        }
+      ]
+    },
+    {
+      "id": "EVTX-004",
+      "title": "LSASS Credential Access Attempt",
+      "severity": "Critical",
+      "mitre_attack": "Credential Access",
+      "description": "Detects suspicious access to lsass.exe memory or comsvcs.dll MiniDump invocation.",
+      "event_ids": [1, 10, 4688],
+      "conditions": [
+        {
+          "TargetImage": { "endswith": ["\\lsass.exe"] },
+          "Image": {
+            "not_contains": [
+              "\\MsMpEng.exe",
+              "\\svchost.exe",
+              "\\csrss.exe",
+              "\\wininit.exe",
+              "\\Taskmgr.exe",
+              "\\services.exe"
+            ]
+          }
+        },
+        {
+          "Image": { "endswith": ["\\rundll32.exe"] },
+          "CommandLine": { "contains_all": ["comsvcs", "minidump"] }
+        }
+      ]
+    },
+    {
+      "id": "EVTX-005",
+      "title": "Suspicious Windows Service Creation",
+      "severity": "High",
+      "mitre_attack": "Persistence",
+      "description": "Detects new services configured to execute from user-writable paths or command shells.",
+      "event_ids": [7045, 4697],
+      "conditions": {
+        "Image": {
+          "contains_any": [
+            "\\AppData\\",
+            "\\Temp\\",
+            "\\Users\\Public\\",
+            "\\ProgramData\\",
+            "cmd.exe",
+            "powershell.exe",
+            "pwsh.exe"
+          ],
+          "not_contains": [
+            "\\Program Files\\"
+          ]
+        }
+      }
+    },
+    {
+      "id": "EVTX-006",
+      "title": "Suspicious Scheduled Task Creation",
+      "severity": "Medium",
+      "mitre_attack": "Persistence",
+      "description": "Detects scheduled task creation via Security auditing or schtasks.exe.",
+      "event_ids": [1, 4688, 4698],
+      "conditions": [
+        {
+          "Image": { "endswith": ["\\schtasks.exe"] },
+          "CommandLine": {
+            "contains_any": ["/create", "-create"],
+            "not_contains": ["\\Microsoft\\Windows\\"]
+          }
+        },
+        {
+          "TaskName": {
+            "regex": ".+",
+            "not_contains": ["\\Microsoft\\Windows\\"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "EVTX-007",
+      "title": "Security or System Audit Log Cleared",
+      "severity": "Critical",
+      "mitre_attack": "Defense Evasion",
+      "description": "Detects Windows Event Log clear events (1102 Security, 104 System).",
+      "event_ids": [104, 1102],
+      "conditions": {
+        "Channel": { "equals": ["Security", "System"] }
+      }
+    },
+    {
+      "id": "EVTX-008",
+      "title": "Local Account Creation",
+      "severity": "High",
+      "mitre_attack": "Persistence",
+      "description": "Detects creation of a new local user account.",
+      "event_ids": [4720],
+      "conditions": {
+        "TargetUserName": {
+          "regex": ".+",
+          "not_contains": ["$"]
+        }
+      }
+    },
+    {
+      "id": "EVTX-009",
+      "title": "Outbound Public Network Connection from Script or LOLBin",
+      "severity": "High",
+      "mitre_attack": "Command and Control",
+      "description": "Detects outbound network connections to non-RFC1918 public IPs initiated by interpreters or LOLBins.",
+      "event_ids": [3],
+      "conditions": {
+        "Image": {
+          "endswith": [
+            "\\powershell.exe",
+            "\\pwsh.exe",
+            "\\cmd.exe",
+            "\\mshta.exe",
+            "\\rundll32.exe",
+            "\\regsvr32.exe",
+            "\\certutil.exe"
+          ]
+        },
+        "DestinationIp": {
+          "not_private_ip": true
+        }
+      }
+    },
+    {
+      "id": "EVTX-010",
+      "title": "Executable or Script Dropped in User or Temp Path",
+      "severity": "Medium",
+      "mitre_attack": "Execution",
+      "description": "Detects creation of executable or script files inside AppData, ProgramData, or Temp directories.",
+      "event_ids": [11],
+      "conditions": {
+        "TargetFilename": {
+          "contains_any": [
+            "\\AppData\\",
+            "\\ProgramData\\",
+            "\\Temp\\",
+            "\\Users\\Public\\"
+          ],
+          "endswith": [
+            ".exe",
+            ".dll",
+            ".ps1",
+            ".vbs",
+            ".bat"
+          ],
+          "not_contains": [
+            "\\AppData\\Local\\Temp\\__PSScriptPolicyTest"
+          ]
+        }
+      }
+    },
+    {
+      "id": "EVTX-011",
+      "title": "Volume Shadow Copy Deletion Attempt",
+      "severity": "Critical",
+      "mitre_attack": "Defense Evasion",
+      "description": "Detects attempts to delete Volume Shadow Copies or disable Windows recovery features.",
+      "event_ids": [1, 4688],
+      "conditions": {
+        "CommandLine": {
+          "contains_any": [
+            "vssadmin delete shadows",
+            "vssadmin.exe delete shadows",
+            "wmic shadowcopy delete",
+            "bcdedit /set {default} recoveryenabled no",
+            "wbadmin delete catalog"
+          ]
+        }
+      }
+    },
+    {
+      "id": "EVTX-012",
+      "title": "Registry SAM or SYSTEM Hive Extraction",
+      "severity": "Critical",
+      "mitre_attack": "Credential Access",
+      "description": "Detects reg.exe saving SAM, SYSTEM, or SECURITY registry hives.",
+      "event_ids": [1, 4688],
+      "conditions": {
+        "Image": { "endswith": ["\\reg.exe"] },
+        "CommandLine": {
+          "contains_any": [
+            "save hklm\\sam",
+            "save hklm\\system",
+            "save hklm\\security",
+            "save hkcu\\"
+          ]
+        }
+      }
+    },
+    {
+      "id": "EVTX-013",
+      "title": "Remote Execution via WMI Provider Host",
+      "severity": "High",
+      "mitre_attack": "Lateral Movement",
+      "description": "Detects wmiprvse.exe spawning interactive shells or script engines.",
+      "event_ids": [1, 4688],
+      "conditions": {
+        "ParentImage": { "endswith": ["\\wmiprvse.exe"] },
+        "Image": {
+          "endswith": [
+            "\\cmd.exe",
+            "\\powershell.exe",
+            "\\pwsh.exe",
+            "\\wscript.exe",
+            "\\cscript.exe"
+          ]
+        }
+      }
+    },
+    {
+      "id": "EVTX-014",
+      "title": "Execution from User-Writable Temporary Directory",
+      "severity": "Medium",
+      "mitre_attack": "Execution",
+      "description": "Detects process execution directly from Temp or Users Public folders.",
+      "event_ids": [1, 4688],
+      "conditions": {
+        "Image": {
+          "contains_any": [
+            "\\Users\\Public\\",
+            "\\Windows\\Temp\\",
+            "\\AppData\\Local\\Temp\\"
+          ],
+          "not_contains": [
+            "\\setup.exe",
+            "\\installer"
+          ]
+        }
+      }
+    },
+    {
+      "id": "EVTX-015",
+      "title": "Suspicious PowerShell Script Block Content",
+      "severity": "High",
+      "mitre_attack": "Execution",
+      "description": "Detects PowerShell ScriptBlockText containing memory allocation or reflection APIs.",
+      "event_ids": [4104],
+      "conditions": {
+        "CommandLine": {
+          "contains_any": [
+            "virtualalloc",
+            "amsiutils",
+            "getdelegateforfunctionpointer",
+            "reflection.assembly",
+            "net.webclient"
+          ],
+          "not_contains": [
+            "pester"
+          ]
+        }
+      }
+    },
+    {
+      "id": "EVTX-016",
+      "title": "Remote Desktop or WinRM Lateral Tooling Execution",
+      "severity": "Medium",
+      "mitre_attack": "Lateral Movement",
+      "description": "Detects WSMAN/WinRM host spawning shells or script interpreters.",
+      "event_ids": [1, 4688],
+      "conditions": {
+        "ParentImage": { "endswith": ["\\wsmprovhost.exe"] },
+        "Image": {
+          "endswith": [
+            "\\cmd.exe",
+            "\\powershell.exe",
+            "\\pwsh.exe"
+          ]
+        }
+      }
+    },
+    {
+      "id": "EVTX-017",
+      "title": "Event Log Clearing via wevtutil",
+      "severity": "Critical",
+      "mitre_attack": "Defense Evasion",
+      "description": "Detects wevtutil.exe clearing Windows event logs.",
+      "event_ids": [1, 4688],
+      "conditions": {
+        "Image": { "endswith": ["\\wevtutil.exe"] },
+        "CommandLine": { "contains_any": [" cl ", " clear-log "] }
+      }
+    },
+    {
+      "id": "EVTX-018",
+      "title": "Privileged Local Group Membership Addition",
+      "severity": "High",
+      "mitre_attack": "Privilege Escalation",
+      "description": "Detects addition of an account to Administrators or Remote Desktop Users.",
+      "event_ids": [4732],
+      "conditions": [
+        {
+          "GroupName": {
+            "contains_any": ["Administrators", "Remote Desktop Users"]
+          }
+        },
+        {
+          "TargetUserName": {
+            "contains_any": ["Administrators", "Remote Desktop Users"]
+          }
+        }
+      ]
+    }
+  ]
+}
