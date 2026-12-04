@@ -31,7 +31,6 @@ EvtxHunter/
 ├── evtxhunter.py
 ├── Start_CLI.bat
 ├── start_cli.sh
-├── build_exe.bat
 └── requirements.txt
 ```
 
