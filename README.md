@@ -1,98 +1,127 @@
 # EvtxHunter
 
-Cross-platform command-line Windows Event Log (`.evtx`) and Sysmon threat hunting utility written in Python 3.10+. Designed as the third pillar of the Blue Team triage suite alongside EmlDissect and BinDissect.
+> Python 3.10+ | DFIR - Blue Team | Isolated `.venv` | GNU GPLv3
 
-Repository: https://github.com/0xNura/EvtxHunter
+---
 
-## Capabilities
+## Overview
 
-- **Cross-Platform Binary `.evtx` & XML Parsing:** Uses the Rust-backed `evtx` parser (`PyEvtxParser`) to inspect `.evtx` files offline on Windows, Linux, and macOS without Windows-only APIs, alongside native support for exported Windows Event XML logs and streams.
-- **Behavioral Rules Engine:** Loads Sigma-inspired JSON detection rules (`rules/default_rules.json` or custom `--rules` overrides) supporting `contains_any`, `contains_all`, `regex`, `endswith`, `equals`, `not_contains`, and public IP checks.
-- **Multi-Stage Attack Chain Correlation:** Correlates brute-force bursts followed by successful logons, file-drop -> execution -> outbound network chains, and local account creation -> privileged group escalation.
-- **IOC Defanging & Chronological Timeline:** Automatically defangs external IPv4 addresses and HTTP/HTTPS URLs (`185.220.101.42` -> `185[.]220[.]101[.]42`), generates a chronological incident timeline, and exports structured JSON and CSV reports.
-- **Isolated Environment:** Runs strictly inside a project-local `.venv` via `Start_CLI.bat` (Windows) or `start_cli.sh` (Linux/macOS) with zero global package pollution.
+**EvtxHunter** is a cross-platform command-line Windows Event Log (`.evtx`) and Sysmon threat hunting utility written in Python 3.10+. Backed by a Rust-powered binary EVTX parser (`evtx`), it runs offline on Windows, Linux, and macOS inside an isolated project-local virtual environment (`.venv`), evaluates Sigma-inspired behavioral rules, correlates multi-stage attack chains, defangs network IOCs, and reconstructs chronological incident timelines.
 
-## Project Layout
+## Features
+
+### Log Forensics & Threat Hunting
+- **Cross-Platform Binary `.evtx` & XML Parsing:** Parses native Windows `.evtx` files (`Security`, `System`, `Sysmon`, `PowerShell`) as well as exported `.xml` event logs offline without relying on Windows-only COM APIs.
+- **Zero System Pollution (`Start_CLI.bat` / `start_cli.sh`):** Automatically creates and activates a project-local `.venv` folder on first launch, keeping all dependencies isolated inside the repository directory.
+- **Sigma-Inspired Behavioral Rules (`rules/default_rules.json`):** Ships with built-in detection rules mapped to **MITRE ATT&CK** covering encoded PowerShell execution, suspicious Office/browser child processes, LOLBin abuse (`certutil`, `mshta`, `rundll32`, `regsvr32`, `bitsadmin`), LSASS credential access, malicious service/scheduled task creation, audit log clearing (`1102` / `104`), privilege escalation, and suspicious Sysmon network connections.
+- **Multi-Stage Attack Chain Correlator:** Automatically links related events across time windows to flag brute-force followed by successful logon (`4625` -> `4624`), dropper-to-C2 execution chains (`Sysmon 11` -> `1` -> `3`), and local account creation followed by administrator group escalation (`4720` -> `4732`).
+- **Chronological Incident Timeline & Defanging:** Reconstructs a unified UTC attack timeline across single files or full triage directories (`--dir`) and defangs external IP addresses and URLs (`185.220.101.42` -> `185[.]220[.]101[.]42`).
+- **Exports:** Saves structured findings, correlated chains, and timelines to **JSON** (`--export-json`) and **CSV** (`--export-csv`).
+
+## Project Structure
 
 ```text
 EvtxHunter/
 ├── evtxhunter/
-│   ├── cli.py           # Argument parsing and execution flow
-│   ├── models.py        # Normalized event, rule match, and report dataclasses
-│   ├── parser.py        # Binary .evtx and Windows Event XML parser
-│   ├── rules_engine.py  # Behavioral rule loader and evaluator
-│   ├── correlator.py    # Multi-stage intrusion chain correlator
-│   └── exporter.py      # IOC defanging, timeline, console, JSON, and CSV output
+│   ├── __init__.py
+│   ├── cli.py
+│   ├── models.py
+│   ├── parser.py
+│   ├── rules_engine.py
+│   ├── correlator.py
+│   └── exporter.py
 ├── rules/
 │   └── default_rules.json
 ├── tests/
+│   ├── __init__.py
 │   ├── generate_sample_events.py
 │   └── test_evtxhunter.py
 ├── evtxhunter.py
 ├── Start_CLI.bat
 ├── start_cli.sh
-└── requirements.txt
+├── requirements.txt
+├── .gitignore
+├── LICENSE
+└── README.md
 ```
 
-## Quick Start
+## Prerequisites
 
-### Windows (Isolated Launcher)
+- [Python 3.10](https://python.org) or higher.
+- `evtx >= 0.8.1` (installed automatically inside `.venv` on first launch).
 
-Double-click `Start_CLI.bat` or run it from a terminal. On first launch it creates `.venv\`, installs `requirements.txt`, prints `--help`, and opens an activated shell.
+## Installation & Quick Start
 
-### Linux / macOS (Isolated Launcher)
+```bash
+git clone https://github.com/0xNura/EvtxHunter
+cd EvtxHunter
+```
 
+### Windows (Isolated `.venv` Launcher)
+1. Double-click **`Start_CLI.bat`** (or run `.\Start_CLI.bat` in PowerShell/CMD).
+2. On first run, it automatically creates `.venv\`, installs `requirements.txt` locally inside the project folder, and opens a ready-to-use terminal.
+
+### Linux / macOS
 ```bash
 chmod +x start_cli.sh
 ./start_cli.sh
 ```
 
-### Manual Virtual Environment Setup
+## CLI Options & Usage
 
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
-python evtxhunter.py --help
+```text
+python evtxhunter.py <file.evtx|file.xml> [options]
+python evtxhunter.py --dir <folder_path> [options]
+
+Options:
+  --dir <folder>            Recursively scan all .evtx and .xml files in a directory
+  --rules <rules.json>      Use a custom JSON rules file instead of rules/default_rules.json
+  --min-severity <level>    Filter findings by minimum severity (Low, Medium, High, Critical)
+  --timeline                Display chronological incident timeline (enabled on detections)
+  --no-timeline             Hide chronological incident timeline from console output
+  --export-json <out.json>  Export full triage report, chains, and timeline to JSON
+  --export-csv <out.csv>    Export detection findings to CSV
+  -h, --help                Show help message and exit
 ```
 
-## Usage Examples
+### Usage Examples
 
-Analyze a single `.evtx` or `.xml` log file:
-
-```bash
+```cmd
+# Analyze a single Windows .evtx log file
 python evtxhunter.py Security.evtx
+
+# Batch triage an entire folder of exported .evtx / .xml logs
+python evtxhunter.py --dir ".\evtx_dumps" --min-severity High
+
+# Export findings and chronological timeline to JSON and CSV
+python evtxhunter.py Sysmon.evtx --export-json report.json --export-csv findings.csv
+
+# Run with custom behavioral rules
+python evtxhunter.py Security.evtx --rules ".\rules\custom_rules.json"
 ```
 
-Recursively scan an entire triage directory and export JSON/CSV reports:
+## Generating Test Samples & Running Unit Tests
 
-```bash
-python evtxhunter.py --dir ./evtx_dumps --min-severity Medium --export-json report.json --export-csv findings.csv
-```
+Because raw attack logs are not committed to the repository, **EvtxHunter** includes a synthetic log generator (`tests/generate_sample_events.py`) that creates realistic benign and multi-stage attack Windows Event logs inside `tests/samples/`:
 
-Apply a custom ruleset:
+```cmd
+# 1. Generate synthetic attack & benign logs in tests/samples/
+python tests\generate_sample_events.py
 
-```bash
-python evtxhunter.py Sysmon.evtx --rules custom_rules.json --timeline
-```
+# 2. Run EvtxHunter on a generated attack scenario (Brute-force -> Admin escalation -> Log clearing)
+python evtxhunter.py tests\samples\security_attack.xml
 
-Suppress timeline output:
+# 3. Or scan all generated sample files at once
+python evtxhunter.py --dir tests\samples
 
-```bash
-python evtxhunter.py Security.evtx --no-timeline
-```
-
-## Building Standalone Executable (Windows)
-
-Run `build_exe.bat` to install PyInstaller inside `.venv\` and package `dist\evtxhunter.exe` with `rules/default_rules.json` bundled.
-
-## Running Tests
-
-```bash
+# 4. Run the built-in unit test suite
 python -m unittest discover -s tests -v
 ```
 
+## Disclaimer
+
+For educational, defensive, and authorized forensic analysis only.
+
 ## License
 
-Licensed under the GNU General Public License v3.0 (GPLv3). See [LICENSE](LICENSE).
+Licensed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](LICENSE) for details.
