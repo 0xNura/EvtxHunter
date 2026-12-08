@@ -1,6 +1,6 @@
 # EvtxHunter
 
-> Python 3.10+ | DFIR - Blue Team | Isolated `.venv` | GNU GPLv3
+> Python 3.10+ | DFIR - Blue Team | Isolated `.venv` | GNU GPLv3.
 
 ---
 
